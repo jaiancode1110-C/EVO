@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>E.V.O. Viet hoa</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: #05121c; color: #e8f1f5;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #menu { min-height: 100%; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 24px; text-align: center;
+    padding-top: calc(24px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  h1 { font-size: 1.5rem; margin: 0; }
+  p { margin: 0; color: #9db8c6; max-width: 28em; line-height: 1.5; }
+  .btn { font-size: 1.15rem; padding: 14px 36px; border-radius: 12px; border: 0;
+    background: #2e9d78; color: #fff; cursor: pointer; font-weight: 600; }
+  .btn.alt { background: #2f5d7a; }
+  .small { background: none; border: 0; color: #7f9fb0; text-decoration: underline;
+    font-size: .9rem; cursor: pointer; }
+  #game { display: none; position: fixed; inset: 0; background: #000; }
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>E.V.O. Search for Eden</h1>
+  <p id="msg">Dang kiem tra ROM da luu...</p>
+  <button class="btn" id="play" style="display:none">Choi</button>
+  <button class="btn alt" id="pick" style="display:none">Chon file ROM (chi 1 lan)</button>
+  <input type="file" id="file" hidden>
+  <button class="small" id="clear" style="display:none">Xoa ROM da luu</button>
+</div>
+<div id="game"></div>
+
+<script>
+/* ROM chi duoc luu trong trinh duyet cua ban (IndexedDB), khong gui di dau ca. */
+const DB_NAME = "evo-rom", STORE = "files", KEY = "rom";
+const $ = (id) => document.getElementById(id);
+
+function openDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbGet() {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const q = db.transaction(STORE).objectStore(STORE).get(KEY);
+    q.onsuccess = () => res(q.result || null);
+    q.onerror = () => rej(q.error);
+  });
+}
+async function dbPut(blob) {
+  const db = await openDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction(STORE, "readwrite");
+    t.objectStore(STORE).put(blob, KEY);
+    t.oncomplete = () => res();
+    t.onerror = () => rej(t.error);
+  });
+}
+async function dbClear() {
+  const db = await openDb();
+  return new Promise((res) => {
+    const t = db.transaction(STORE, "readwrite");
+    t.objectStore(STORE).delete(KEY);
+    t.oncomplete = () => res();
+  });
+}
+
+function startGame(blob) {
+  $("menu").style.display = "none";
+  $("game").style.display = "block";
+  const file = new File([blob], "evo.sfc", { type: "application/octet-stream" });
+  window.EJS_player = "#game";
+  window.EJS_core = "snes";
+  window.EJS_gameName = "EVO";
+  window.EJS_gameUrl = URL.createObjectURL(file);
+  window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
+  window.EJS_startOnLoaded = true;
+  const s = document.createElement("script");
+  s.src = "https://cdn.emulatorjs.org/stable/data/loader.js";
+  s.onerror = () => {
+    $("game").style.display = "none"; $("menu").style.display = "flex";
+    $("msg").textContent = "Khong tai duoc trinh gia lap. Kiem tra ket noi mang roi thu lai.";
+  };
+  document.body.appendChild(s);
+}
+
+async function init() {
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+  let saved = null;
+  try { saved = await dbGet(); } catch (e) { /* bo qua, coi nhu chua co ROM */ }
+  if (saved) {
+    $("msg").textContent = "ROM da san sang tren may nay.";
+    $("play").style.display = "";
+    $("clear").style.display = "";
+    $("play").onclick = () => startGame(saved);
+  } else {
+    $("msg").textContent = "Lan dau: chon file ROM Viet hoa (.sfc) tu dien thoai. File chi nam trong trinh duyet cua ban.";
+    $("pick").style.display = "";
+  }
+  $("pick").onclick = () => $("file").click();
+  $("file").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { await dbPut(f); } catch (err) { /* khong luu duoc van choi duoc */ }
+    startGame(f);
+  };
+  $("clear").onclick = async () => { await dbClear(); location.reload(); };
+}
+init();
+</script>
+</body>
+</html>
