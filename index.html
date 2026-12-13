@@ -18,96 +18,51 @@
   p { margin: 0; color: #9db8c6; max-width: 28em; line-height: 1.5; }
   .btn { font-size: 1.15rem; padding: 14px 36px; border-radius: 12px; border: 0;
     background: #2e9d78; color: #fff; cursor: pointer; font-weight: 600; }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
   #game { display: none; position: fixed; inset: 0; background: #000; }
 </style>
 </head>
 <body>
 <div id="menu">
   <h1>E.V.O. Search for Eden (Việt Hóa)</h1>
-  <p id="msg">Đang tải dữ liệu game...</p>
-  <button class="btn" id="play" style="display:none">Chơi ngay</button>
+  <p id="msg">Bấm nút bên dưới để bắt đầu tải trình giả lập và vào game.</p>
+  <button class="btn" id="play">Chơi ngay</button>
 </div>
 <div id="game"></div>
 
 <script>
-const DB_NAME = "evo-rom", STORE = "files", KEY = "rom_v1";
-const ROM_PATH = "./evo.sfc";
 const $ = (id) => document.getElementById(id);
 
-function openDb() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open(DB_NAME, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
-}
+$("play").onclick = () => {
+  $("play").disabled = true;
+  $("play").textContent = "Đang khởi động...";
+  $("msg").textContent = "Đang kết nối trình giả lập SNES (lần đầu mất khoảng 5–15 giây)...";
 
-async function dbGet() {
-  const db = await openDb();
-  return new Promise((res, rej) => {
-    const q = db.transaction(STORE).objectStore(STORE).get(KEY);
-    q.onsuccess = () => res(q.result || null);
-    q.onerror = () => rej(q.error);
-  });
-}
-
-async function dbPut(blob) {
-  const db = await openDb();
-  return new Promise((res, rej) => {
-    const t = db.transaction(STORE, "readwrite");
-    t.objectStore(STORE).put(blob, KEY);
-    t.oncomplete = () => res();
-    t.onerror = () => rej(t.error);
-  });
-}
-
-function startGame(blob) {
-  $("menu").style.display = "none";
-  $("game").style.display = "block";
-  const file = new File([blob], "evo.sfc", { type: "application/octet-stream" });
   window.EJS_player = "#game";
   window.EJS_core = "snes";
   window.EJS_gameName = "EVO";
-  window.EJS_gameUrl = URL.createObjectURL(file);
+  window.EJS_gameUrl = "./evo.sfc";
   window.EJS_pathtodata = "https://cdn.emulatorjs.org/stable/data/";
   window.EJS_startOnLoaded = true;
+
+  window.EJS_onGameStart = () => {
+    $("menu").style.display = "none";
+    $("game").style.display = "block";
+  };
+
   const s = document.createElement("script");
   s.src = "https://cdn.emulatorjs.org/stable/data/loader.js";
+  s.onload = () => {
+    $("menu").style.display = "none";
+    $("game").style.display = "block";
+  };
   s.onerror = () => {
-    $("game").style.display = "none";
-    $("menu").style.display = "flex";
-    $("msg").textContent = "Không tải được trình giả lập. Kiểm tra kết nối mạng rồi tải lại trang.";
+    $("play").disabled = false;
+    $("play").textContent = "Thử lại";
+    $("msg").textContent = "Không tải được trình giả lập từ CDN. Hãy thử đổi Wi-Fi sang 4G/5G hoặc tắt trình chặn quảng cáo rồi bấm Thử lại.";
   };
   document.body.appendChild(s);
-}
-
-async function init() {
-  try {
-    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
-  } catch (e) {}
-
-  let romBlob = null;
-  try { romBlob = await dbGet(); } catch (e) {}
-
-  if (!romBlob) {
-    try {
-      const res = await fetch(ROM_PATH);
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      romBlob = await res.blob();
-      try { await dbPut(romBlob); } catch (e) {}
-    } catch (err) {
-      $("msg").textContent = "Lỗi tải file ROM (evo.sfc). Hãy kiểm tra lại file trên GitHub.";
-      return;
-    }
-  }
-
-  $("msg").textContent = "Game đã sẵn sàng!";
-  $("play").style.display = "";
-  $("play").onclick = () => startGame(romBlob);
-}
-
-init();
+};
 </script>
 </body>
 </html>
