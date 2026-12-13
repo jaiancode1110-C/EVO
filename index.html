@@ -18,26 +18,20 @@
   p { margin: 0; color: #9db8c6; max-width: 28em; line-height: 1.5; }
   .btn { font-size: 1.15rem; padding: 14px 36px; border-radius: 12px; border: 0;
     background: #2e9d78; color: #fff; cursor: pointer; font-weight: 600; }
-  .btn.alt { background: #2f5d7a; }
-  .small { background: none; border: 0; color: #7f9fb0; text-decoration: underline;
-    font-size: .9rem; cursor: pointer; }
   #game { display: none; position: fixed; inset: 0; background: #000; }
 </style>
 </head>
 <body>
 <div id="menu">
-  <h1>E.V.O. Search for Eden</h1>
-  <p id="msg">Dang kiem tra ROM da luu...</p>
-  <button class="btn" id="play" style="display:none">Choi</button>
-  <button class="btn alt" id="pick" style="display:none">Chon file ROM (chi 1 lan)</button>
-  <input type="file" id="file" hidden>
-  <button class="small" id="clear" style="display:none">Xoa ROM da luu</button>
+  <h1>E.V.O. Search for Eden (Việt Hóa)</h1>
+  <p id="msg">Đang tải dữ liệu game...</p>
+  <button class="btn" id="play" style="display:none">Chơi ngay</button>
 </div>
 <div id="game"></div>
 
 <script>
-/* ROM chi duoc luu trong trinh duyet cua ban (IndexedDB), khong gui di dau ca. */
-const DB_NAME = "evo-rom", STORE = "files", KEY = "rom";
+const DB_NAME = "evo-rom", STORE = "files", KEY = "rom_v1";
+const ROM_PATH = "./evo.sfc";
 const $ = (id) => document.getElementById(id);
 
 function openDb() {
@@ -48,6 +42,7 @@ function openDb() {
     r.onerror = () => rej(r.error);
   });
 }
+
 async function dbGet() {
   const db = await openDb();
   return new Promise((res, rej) => {
@@ -56,6 +51,7 @@ async function dbGet() {
     q.onerror = () => rej(q.error);
   });
 }
+
 async function dbPut(blob) {
   const db = await openDb();
   return new Promise((res, rej) => {
@@ -63,14 +59,6 @@ async function dbPut(blob) {
     t.objectStore(STORE).put(blob, KEY);
     t.oncomplete = () => res();
     t.onerror = () => rej(t.error);
-  });
-}
-async function dbClear() {
-  const db = await openDb();
-  return new Promise((res) => {
-    const t = db.transaction(STORE, "readwrite");
-    t.objectStore(STORE).delete(KEY);
-    t.oncomplete = () => res();
   });
 }
 
@@ -87,34 +75,38 @@ function startGame(blob) {
   const s = document.createElement("script");
   s.src = "https://cdn.emulatorjs.org/stable/data/loader.js";
   s.onerror = () => {
-    $("game").style.display = "none"; $("menu").style.display = "flex";
-    $("msg").textContent = "Khong tai duoc trinh gia lap. Kiem tra ket noi mang roi thu lai.";
+    $("game").style.display = "none";
+    $("menu").style.display = "flex";
+    $("msg").textContent = "Không tải được trình giả lập. Kiểm tra kết nối mạng rồi tải lại trang.";
   };
   document.body.appendChild(s);
 }
 
 async function init() {
-  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
-  let saved = null;
-  try { saved = await dbGet(); } catch (e) { /* bo qua, coi nhu chua co ROM */ }
-  if (saved) {
-    $("msg").textContent = "ROM da san sang tren may nay.";
-    $("play").style.display = "";
-    $("clear").style.display = "";
-    $("play").onclick = () => startGame(saved);
-  } else {
-    $("msg").textContent = "Lan dau: chon file ROM Viet hoa (.sfc) tu dien thoai. File chi nam trong trinh duyet cua ban.";
-    $("pick").style.display = "";
+  try {
+    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
+  } catch (e) {}
+
+  let romBlob = null;
+  try { romBlob = await dbGet(); } catch (e) {}
+
+  if (!romBlob) {
+    try {
+      const res = await fetch(ROM_PATH);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      romBlob = await res.blob();
+      try { await dbPut(romBlob); } catch (e) {}
+    } catch (err) {
+      $("msg").textContent = "Lỗi tải file ROM (evo.sfc). Hãy kiểm tra lại file trên GitHub.";
+      return;
+    }
   }
-  $("pick").onclick = () => $("file").click();
-  $("file").onchange = async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    try { await dbPut(f); } catch (err) { /* khong luu duoc van choi duoc */ }
-    startGame(f);
-  };
-  $("clear").onclick = async () => { await dbClear(); location.reload(); };
+
+  $("msg").textContent = "Game đã sẵn sàng!";
+  $("play").style.display = "";
+  $("play").onclick = () => startGame(romBlob);
 }
+
 init();
 </script>
 </body>
